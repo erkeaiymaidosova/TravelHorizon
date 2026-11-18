@@ -1,0 +1,388 @@
+openapi: 3.0.3
+info:
+  title: Travel Horizon API
+  version: 1.0.0
+  description: |
+    API used by the Travel Horizon website (Kyrgyzstan tours).
+    The backend is Supabase: Auth, the PostgREST database API and Storage.
+    Access rules are enforced by Row Level Security policies in `supabase/schema.sql`.
+
+    Every request needs the project's public `apikey` header. Admin-only requests also need
+    `Authorization: Bearer <access_token>` from a signed-in account whose profile role is `admin`.
+servers:
+  - url: https://zpiakmizdktwalfkecbq.supabase.co
+tags:
+  - name: auth
+    description: Sign up, sign in and sign out
+  - name: content
+    description: Tour catalogue and site photos
+  - name: photos
+    description: Image files in the `tour-images` bucket
+  - name: bookings
+    description: Booking requests (in the database schema; the site still stores them in the browser)
+  - name: leads
+    description: Contact enquiries (in the database schema; the site still stores them in the browser)
+security:
+  - apiKey: []
+paths:
+  /auth/v1/signup:
+    post:
+      tags: [auth]
+      summary: Create an account
+      description: Creates a user. The account has no admin rights until an existing admin promotes it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Credentials' }
+      responses:
+        '200':
+          description: Account created. `session` is null while the email is unconfirmed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '422': { description: Weak password or invalid email }
+        '429': { description: Too many attempts }
+  /auth/v1/token:
+    post:
+      tags: [auth]
+      summary: Sign in with email and password
+      parameters:
+        - name: grant_type
+          in: query
+          required: true
+          schema: { type: string, enum: [password, refresh_token] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Credentials' }
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '400': { description: 'Incorrect email or password, or email not confirmed' }
+  /auth/v1/logout:
+    post:
+      tags: [auth]
+      summary: Sign out
+      security:
+        - apiKey: []
+          bearerAuth: []
+      responses:
+        '204': { description: Signed out }
+  /rest/v1/profiles:
+    get:
+      tags: [auth]
+      summary: Get the signed-in user's role
+      description: The site calls this after sign-in to decide whether to open the admin panel.
+      security:
+        - apiKey: []
+          bearerAuth: []
+      parameters:
+        - { name: id, in: query, required: true, schema: { type: string, example: 'eq.2f1c…' } }
+        - { name: select, in: query, schema: { type: string, example: role } }
+      responses:
+        '200':
+          description: Empty list if the user has no profile (not an admin)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Profile' }
+  /rest/v1/site_content:
+    get:
+      tags: [content]
+      summary: Get the tour catalogue and photo choices
+      description: Public. Key `tours` holds the tour list; key `photos` maps photo slots to image URLs.
+      parameters:
+        - { name: select, in: query, schema: { type: string, example: 'key,content' } }
+        - { name: key, in: query, schema: { type: string, example: 'in.(tours,photos)' } }
+      responses:
+        '200':
+          description: Content rows
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SiteContent' }
+    post:
+      tags: [content]
+      summary: Save the tour catalogue or photo choices
+      description: Admin only. Upserts one row by key.
+      security:
+        - apiKey: []
+          bearerAuth: []
+      parameters:
+        - { name: Prefer, in: header, schema: { type: string, example: resolution=merge-duplicates } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SiteContent' }
+      responses:
+        '201': { description: Saved }
+        '401': { description: Missing or expired token }
+        '403': { description: Not an admin (row-level security) }
+  /storage/v1/object/tour-images/{path}:
+    post:
+      tags: [photos]
+      summary: Upload a photo
+      description: Admin only. The site resizes photos to at most 2200px and uploads them as JPEG.
+      security:
+        - apiKey: []
+          bearerAuth: []
+      parameters:
+        - { name: path, in: path, required: true, schema: { type: string, example: 3f6b2c1e.jpg } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200':
+          description: Uploaded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  Key: { type: string, example: tour-images/3f6b2c1e.jpg }
+        '403': { description: Not an admin }
+    delete:
+      tags: [photos]
+      summary: Delete a photo
+      security:
+        - apiKey: []
+          bearerAuth: []
+      parameters:
+        - { name: path, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Deleted }
+        '403': { description: Not an admin }
+  /storage/v1/object/public/tour-images/{path}:
+    get:
+      tags: [photos]
+      summary: Get a photo
+      description: Public URL that the site uses in image tags.
+      security: []
+      parameters:
+        - { name: path, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The image
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        '404': { description: Not found }
+  /rest/v1/bookings:
+    post:
+      tags: [bookings]
+      summary: Send a booking request
+      description: Public. Requires an existing row in the `tours` table for `tour_id`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookingInput' }
+      responses:
+        '201': { description: Request received }
+    get:
+      tags: [bookings]
+      summary: List booking requests
+      security:
+        - apiKey: []
+          bearerAuth: []
+      parameters:
+        - { name: status, in: query, schema: { type: string, example: eq.New } }
+        - { name: order, in: query, schema: { type: string, example: created_at.desc } }
+      responses:
+        '200':
+          description: Booking requests (empty for non-admins)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Booking' }
+    patch:
+      tags: [bookings]
+      summary: Change a booking's status
+      security:
+        - apiKey: []
+          bearerAuth: []
+      parameters:
+        - { name: id, in: query, required: true, schema: { type: string, example: 'eq.6d2a…' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { $ref: '#/components/schemas/BookingStatus' }
+      responses:
+        '204': { description: Updated }
+  /rest/v1/leads:
+    post:
+      tags: [leads]
+      summary: Send a contact enquiry
+      description: Public.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LeadInput' }
+      responses:
+        '201': { description: Enquiry received }
+    get:
+      tags: [leads]
+      summary: List enquiries
+      security:
+        - apiKey: []
+          bearerAuth: []
+      responses:
+        '200':
+          description: Enquiries (empty for non-admins)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Lead' }
+    patch:
+      tags: [leads]
+      summary: Change an enquiry's status
+      security:
+        - apiKey: []
+          bearerAuth: []
+      parameters:
+        - { name: id, in: query, required: true, schema: { type: string, example: 'eq.6d2a…' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string, enum: [New, Contacted, Converted, Closed] }
+      responses:
+        '204': { description: Updated }
+components:
+  securitySchemes:
+    apiKey:
+      type: apiKey
+      in: header
+      name: apikey
+      description: The project's public (publishable/anon) key. Never use the secret key here.
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: access_token returned by POST /auth/v1/token
+  schemas:
+    Credentials:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, example: admin@example.com }
+        password: { type: string, format: password, minLength: 8 }
+    Session:
+      type: object
+      properties:
+        access_token: { type: string }
+        refresh_token: { type: string }
+        expires_in: { type: integer, example: 3600 }
+        user:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            email: { type: string, format: email }
+    Profile:
+      type: object
+      properties:
+        role: { type: string, enum: [admin, tourist] }
+    SiteContent:
+      type: object
+      required: [key, content]
+      properties:
+        key: { type: string, enum: [tours, photos] }
+        content:
+          oneOf:
+            - type: array
+              items: { $ref: '#/components/schemas/Tour' }
+            - type: object
+              additionalProperties: { type: string, format: uri }
+              example: { site.hero: 'https://…/tour-images/3f6b2c1e.jpg' }
+        updated_at: { type: string, format: date-time }
+    Tour:
+      type: object
+      properties:
+        slug: { type: string, example: song-kul-nomad }
+        title: { type: string, example: Song-Kul Nomadic Experience }
+        place: { type: string, example: Song-Kul }
+        days: { type: integer, example: 3 }
+        price: { type: number, example: 420 }
+        level: { type: string, enum: [Easy, Moderate, Challenging] }
+        season: { type: string, example: Summer }
+        type: { type: string, example: Nomadic experiences }
+        img: { type: string, format: uri }
+        desc: { type: string }
+        published: { type: boolean }
+        i18n:
+          type: object
+          description: Russian and Spanish title and description
+          properties:
+            ru: { $ref: '#/components/schemas/TourText' }
+            es: { $ref: '#/components/schemas/TourText' }
+    TourText:
+      type: object
+      properties:
+        title: { type: string }
+        desc: { type: string }
+    BookingStatus:
+      type: string
+      enum: [New, Contacted, Confirmed, Cancelled, Completed]
+    BookingInput:
+      type: object
+      required: [tour_id, requested_date, full_name, email, phone]
+      properties:
+        tour_id: { type: string, format: uuid }
+        requested_date: { type: string, format: date }
+        adults: { type: integer, minimum: 1, example: 2 }
+        children: { type: integer, minimum: 0, example: 0 }
+        full_name: { type: string }
+        email: { type: string, format: email }
+        phone: { type: string }
+        country: { type: string }
+        preferred_language: { type: string, enum: [en, ru, es] }
+        message: { type: string }
+    Booking:
+      allOf:
+        - $ref: '#/components/schemas/BookingInput'
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            status: { $ref: '#/components/schemas/BookingStatus' }
+            created_at: { type: string, format: date-time }
+    LeadInput:
+      type: object
+      required: [full_name, email, message]
+      properties:
+        full_name: { type: string }
+        email: { type: string, format: email }
+        phone: { type: string }
+        country: { type: string }
+        preferred_language: { type: string, enum: [en, ru, es] }
+        message: { type: string }
+    Lead:
+      allOf:
+        - $ref: '#/components/schemas/LeadInput'
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            status: { type: string, enum: [New, Contacted, Converted, Closed] }
+            created_at: { type: string, format: date-time }
