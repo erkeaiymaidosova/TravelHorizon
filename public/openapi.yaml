@@ -28,13 +28,26 @@ paths:
   /auth/v1/signup:
     post:
       tags: [auth]
-      summary: Create an account
-      description: Creates a user. The account has no admin rights until an existing admin promotes it.
+      summary: Create a visitor account
+      description: |
+        Creates a user and emails a confirmation link. The link sends the visitor back to the site's
+        `/account` page (`redirect_to`), where they are signed in. A new account has no admin rights
+        until an existing admin promotes it.
+      parameters:
+        - { name: redirect_to, in: query, schema: { type: string, example: 'https://erkeaiymaidosova.github.io/TravelHorizon/account' } }
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/Credentials' }
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/Credentials'
+                - type: object
+                  properties:
+                    data:
+                      type: object
+                      properties:
+                        full_name: { type: string, example: Aida Bekova }
       responses:
         '200':
           description: Account created. `session` is null while the email is unconfirmed.
@@ -43,6 +56,23 @@ paths:
               schema: { $ref: '#/components/schemas/Session' }
         '422': { description: Weak password or invalid email }
         '429': { description: Too many attempts }
+  /auth/v1/resend:
+    post:
+      tags: [auth]
+      summary: Send the confirmation email again
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, email]
+              properties:
+                type: { type: string, enum: [signup] }
+                email: { type: string, format: email }
+      responses:
+        '200': { description: Email sent }
+        '429': { description: Too many emails; wait and try again }
   /auth/v1/token:
     post:
       tags: [auth]

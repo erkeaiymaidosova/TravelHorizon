@@ -1,5 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
 import type { Photos, Tour } from '../types';
+// Read before createClient, which consumes the tokens in the hash of a confirmation-email link and clears it.
+const linkParams=new URLSearchParams(window.location.hash.slice(1));
+export const emailLink=linkParams.get('type')==='signup'?'confirmed':linkParams.get('error_code')?'invalid':null;
 const url=import.meta.env.VITE_SUPABASE_URL as string|undefined;const key=import.meta.env.VITE_SUPABASE_ANON_KEY as string|undefined;
 export const supabase=url&&key?createClient(url,key):null;
 // Booking/contact writes are intentionally handled by local storage in demo mode.

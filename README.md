@@ -11,9 +11,18 @@ A responsive tourism catalogue and booking enquiry site for Kyrgyzstan, built wi
 
 Bookings and contact enquiries are stored in the current browser's localStorage. Without Supabase credentials the admin login at `/admin/login` is a local preview convenience: any email and a password of at least eight characters will do. With credentials it uses Supabase Auth (see below).
 
+## Visitor accounts
+
+The header's **Sign in** link opens `/account`, where visitors can sign in or create an account (name, email, password). Supabase emails a confirmation link; opening it brings the visitor back to `/account`, signed in. A signed-in visitor's name and email are filled in on booking requests. If the link has expired, the visitor can sign in and ask for a new one.
+
+For confirmation emails to work for everyone:
+
+1. **Authentication → URL Configuration:** set **Site URL** to the live address (`https://erkeaiymaidosova.github.io/TravelHorizon/`) and add `https://erkeaiymaidosova.github.io/TravelHorizon/**` and `http://localhost:5173/**` to the redirect URLs.
+2. **Authentication → Emails → SMTP Settings:** connect a mail provider (for example Resend or Brevo, both have free plans). Supabase's built-in sender only delivers to members of your Supabase team and sends very few emails per hour.
+
 ## Admin access
 
-The header's **Sign in** link and the footer's **Admin** link open `/admin/login`, which has Sign in and Sign up tabs. Signing up never grants admin rights by itself: the account sees a "Waiting for approval" screen until it is promoted from a trusted SQL session (Supabase SQL editor):
+The footer's **Admin** link opens `/admin/login`. Staff create an ordinary account on `/account` first; it has no admin rights (the admin login shows "No admin access") until it is promoted from a trusted SQL session (Supabase SQL editor):
 
 ```sql
 insert into public.profiles (id, role)
@@ -21,7 +30,6 @@ select id, 'admin' from auth.users where email = 'YOUR_EMAIL'
 on conflict (id) do update set role = 'admin';
 ```
 
-If email confirmation is on, add your site's `/admin/login` URL to the Auth redirect allow list in the Supabase dashboard (for local development, `http://localhost:5173/admin/login`), or the confirmation link will go to the project's default Site URL.
 
 ## Supabase setup
 
@@ -47,7 +55,10 @@ Do **not** put a Telegram bot token in `VITE_` variables: those values are bundl
 
 ## Deploy
 
-Build with `npm run build` and deploy the generated `dist/` directory to a static host configured for SPA fallback to `index.html`. Add the public Supabase URL and anon key as host environment variables, apply the SQL schema, seed real translated catalogue data, configure Auth and Storage, and implement Edge Functions for secure lead/booking intake plus Telegram delivery.
+Every push to `main` builds the site and publishes it to GitHub Pages with `.github/workflows/deploy.yml`:
+https://erkeaiymaidosova.github.io/TravelHorizon/ (API docs: `/TravelHorizon/docs`).
+
+The build reads `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from the repository's Actions **variables** (Settings → Secrets and variables → Actions → Variables). Only the public publishable key belongs there: every `VITE_` value ends up in the browser. To host elsewhere, run `npm run build` and serve `dist/` with a fallback to `index.html` for unknown paths.
 
 ## Structure
 
