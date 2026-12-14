@@ -28,3 +28,9 @@ create policy "Public submit lead" on public.leads for insert with check(true); 
 create policy "Public read site content" on public.site_content for select using(true); create policy "Admins manage site content" on public.site_content for all using(public.is_admin()) with check(public.is_admin());
 insert into storage.buckets (id,name,public) values ('tour-images','tour-images',true) on conflict(id) do nothing;
 create policy "Public read tour images bucket" on storage.objects for select using(bucket_id='tour-images'); create policy "Admins upload tour images" on storage.objects for insert with check(bucket_id='tour-images' and public.is_admin()); create policy "Admins update tour images" on storage.objects for update using(bucket_id='tour-images' and public.is_admin()) with check(bucket_id='tour-images' and public.is_admin()); create policy "Admins delete tour images" on storage.objects for delete using(bucket_id='tour-images' and public.is_admin());
+-- New Supabase projects no longer expose tables created in SQL to the API roles automatically. These grants only let the
+-- roles reach the tables at all; the RLS policies above still decide which rows anyone may read or change.
+grant usage on schema public to anon, authenticated;
+grant select on all tables in schema public to anon, authenticated;
+grant insert, update, delete on all tables in schema public to authenticated;
+grant insert on public.bookings, public.leads to anon;
