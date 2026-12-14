@@ -18,7 +18,11 @@ The header's **Sign in** link opens `/account`, where visitors can sign in or cr
 For confirmation emails to work for everyone:
 
 1. **Authentication → URL Configuration:** set **Site URL** to the live address (`https://erkeaiymaidosova.github.io/TravelHorizon/`) and add `https://erkeaiymaidosova.github.io/TravelHorizon/**` and `http://localhost:5173/**` to the redirect URLs.
-2. **Authentication → Emails → SMTP Settings:** connect a mail provider (for example Resend or Brevo, both have free plans). Supabase's built-in sender only delivers to members of your Supabase team and sends very few emails per hour.
+2. **Authentication → Emails → SMTP Settings:** connect a mail provider (a Gmail address with an app password works: host `smtp.gmail.com`, port `587`, username and sender = the Gmail address). Supabase's built-in sender only delivers to members of your Supabase team and sends very few emails per hour.
+3. **Google sign-in** (the "Continue with Google" button on `/account` and `/admin/login`; a first Google sign-in also creates the account):
+   - In Google Cloud Console, configure the OAuth consent screen (external audience, then publish it so any Google account can sign in), and create an OAuth client of type **Web application**. Add `https://erkeaiymaidosova.github.io` and `http://localhost:5173` as JavaScript origins, and the **Callback URL** shown on Supabase's Google provider page (`https://<project-ref>.supabase.co/auth/v1/callback`) as the redirect URI.
+   - In Supabase, **Authentication → Sign In / Providers → Google:** enable it and paste the client ID and client secret. The client secret stays in Supabase only.
+   - Until Google is enabled, the button shows "Google sign-in is not set up for this site yet" instead of redirecting.
 
 ## Admin access
 

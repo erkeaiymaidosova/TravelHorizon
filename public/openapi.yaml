@@ -56,6 +56,38 @@ paths:
               schema: { $ref: '#/components/schemas/Session' }
         '422': { description: Weak password or invalid email }
         '429': { description: Too many attempts }
+  /auth/v1/authorize:
+    get:
+      tags: [auth]
+      summary: Sign in or sign up with Google
+      description: |
+        Opened in the browser, not called with fetch. Redirects to Google; after the visitor agrees,
+        Google returns to Supabase (`/auth/v1/callback`), which redirects to `redirect_to` with the session.
+        A first Google sign-in creates the account, so Google covers both sign-up and sign-in.
+      parameters:
+        - { name: provider, in: query, required: true, schema: { type: string, enum: [google] } }
+        - { name: redirect_to, in: query, schema: { type: string, example: 'https://erkeaiymaidosova.github.io/TravelHorizon/account' } }
+      responses:
+        '302': { description: Redirect to Google's sign-in page }
+        '400': { description: Google sign-in is not enabled for the project }
+  /auth/v1/settings:
+    get:
+      tags: [auth]
+      summary: Get enabled sign-in methods
+      description: The site checks `external.google` before sending the visitor to Google.
+      responses:
+        '200':
+          description: Auth settings
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  external:
+                    type: object
+                    properties:
+                      email: { type: boolean }
+                      google: { type: boolean }
   /auth/v1/resend:
     post:
       tags: [auth]

@@ -1,10 +1,13 @@
 import { createClient } from '@supabase/supabase-js';
 import type { Photos, Tour } from '../types';
-// Read before createClient, which consumes the tokens in the hash of a confirmation-email link and clears it.
-const linkParams=new URLSearchParams(window.location.hash.slice(1));
-export const emailLink=linkParams.get('type')==='signup'?'confirmed':linkParams.get('error_code')?'invalid':null;
+// Read before createClient, which consumes the tokens in the hash of a confirmation-email or Google link and clears it.
+// Supabase reports a failed Google sign-in in the query string, and an expired email link in the hash.
+const linkParams=new URLSearchParams(window.location.hash.slice(1)+'&'+window.location.search.slice(1));const linkError=linkParams.get('error_code')||linkParams.get('error');
+export const emailLink=linkParams.get('type')==='signup'?'confirmed':linkError==='otp_expired'?'invalid':linkError?'failed':null;
 const url=import.meta.env.VITE_SUPABASE_URL as string|undefined;const key=import.meta.env.VITE_SUPABASE_ANON_KEY as string|undefined;
 export const supabase=url&&key?createClient(url,key):null;
+// Checked before redirecting, so a provider that is switched off shows a message instead of Supabase's raw JSON error page.
+export async function googleEnabled(){const r=await fetch(`${url}/auth/v1/settings`,{headers:{apikey:key!}});if(!r.ok)throw new Error(`Auth settings unavailable (${r.status})`);return (await r.json()).external?.google===true}
 // Booking/contact writes are intentionally handled by local storage in demo mode.
 // Production: route writes through an Edge Function to validate data and send Telegram notifications server-side.
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { supabase } from './backend';
-export type Auth={status:'loading'|'out'|'user'|'admin';email:string;name:string;checkFailed:boolean;signIn:(email:string,password:string)=>Promise<void>;signUp:(email:string,password:string,name:string)=>Promise<'signed-in'|'confirm-email'|'exists'>;resendConfirmation:(email:string)=>Promise<void>;signOut:()=>Promise<void>;recheck:()=>void};
+import { googleEnabled, supabase } from './backend';
+export type Auth={status:'loading'|'out'|'user'|'admin';email:string;name:string;checkFailed:boolean;signIn:(email:string,password:string)=>Promise<void>;signUp:(email:string,password:string,name:string)=>Promise<'signed-in'|'confirm-email'|'exists'>;resendConfirmation:(email:string)=>Promise<void>;signInWithGoogle:(returnPath:string)=>Promise<void>;signOut:()=>Promise<void>;recheck:()=>void};
 // Supabase sends people back here from the confirmation email, so the address must be in the project's redirect allow list.
 const confirmUrl=()=>window.location.origin+import.meta.env.BASE_URL+'account';
 export function useAuth():Auth{
@@ -11,5 +11,6 @@ useEffect(()=>{if(!supabase||!userId)return;let live=true;setStatus('loading');s
 async function signIn(address:string,password:string){if(!supabase){sessionStorage.setItem('th_admin','demo');setEmail(address);setStatus('admin');return}const {error}=await supabase.auth.signInWithPassword({email:address,password});if(error)throw error}
 async function signUp(address:string,password:string,fullName:string){if(!supabase){await signIn(address,password);return 'signed-in' as const}const {data,error}=await supabase.auth.signUp({email:address,password,options:{data:{full_name:fullName},emailRedirectTo:confirmUrl()}});if(error)throw error;if(data.session)return 'signed-in' as const;return data.user?.identities?.length===0?'exists' as const:'confirm-email' as const}
 async function resendConfirmation(address:string){if(!supabase)return;const {error}=await supabase.auth.resend({type:'signup',email:address,options:{emailRedirectTo:confirmUrl()}});if(error)throw error}
+async function signInWithGoogle(returnPath:string){if(!supabase)return;if(!await googleEnabled())throw Object.assign(new Error('Google sign-in is not enabled'),{code:'google_disabled'});const {error}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:window.location.origin+import.meta.env.BASE_URL+returnPath}});if(error)throw error}
 async function signOut(){if(supabase){await supabase.auth.signOut();return}sessionStorage.removeItem('th_admin');setStatus('out')}
-return {status,email,name,checkFailed,signIn,signUp,resendConfirmation,signOut,recheck:()=>setAttempt(n=>n+1)}}
+return {status,email,name,checkFailed,signIn,signUp,resendConfirmation,signInWithGoogle,signOut,recheck:()=>setAttempt(n=>n+1)}}
